@@ -6,7 +6,7 @@ class SensorDistancia:
     def __init__(self, trig, echo):
         self.trig = Pin(trig, Pin.OUT, value=0)
         self.echo = Pin(echo, Pin.IN)
-
+#tiempo de espera
     def leer_cm(self):
         self.trig.value(0)
         sleep_us(2)
