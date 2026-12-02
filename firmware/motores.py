@@ -1,4 +1,4 @@
-#codigo de motores proyecto final
+
 from machine import Pin, PWM
 
 
@@ -8,6 +8,10 @@ class Motores:
         "retroceder": (0, 1, 0, 1),
         "izquierda": (0, 1, 1, 0),
         "derecha": (1, 0, 0, 1),
+        "avanzar derecha": (1, 0, 1, 0),
+        "avanzar izquierda": (1, 0, 1, 0),
+        "retroceder derecha": (0, 1, 0, 1),
+        "retroceder izquierda": (0, 1, 0, 1),
         "detener": (0, 0, 0, 0),
     }
 
@@ -38,5 +42,5 @@ class Motores:
             self.estado = estado
         # MicroPython ESP32: PWM de 0 a 1023 equivale a 0–100 %.
         duty = velocidad * 1023 // 100
-        self.ena.duty(duty)
-        self.enb.duty(duty)
+        self.ena.duty(duty // 2 if estado.endswith(" izquierda") else duty)
+        self.enb.duty(duty // 2 if estado.endswith(" derecha") else duty)
