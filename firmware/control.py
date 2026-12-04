@@ -26,6 +26,32 @@ def valida(d):
             and type(d.get("margen")) is int and 2 <= d["margen"] <= 100
             and all(type(d.get(k)) is bool for k in ("automatico", "bomba", "bloqueo")))
 
+class FocoWokwi:
+    """El NTC fija el foco inicial. Solo el montaje virtual simula el enfriamiento."""
+    def __init__(self):
+        self.referencia = None
+        self.temperatura = None
+        self.extinguido = False
+        self.soltar_manual = False
+
+    def actualizar(self, ntc, cm, bomba_anterior, orden, dt):
+        if orden["automatico"] or not orden["bomba"]:
+            self.soltar_manual = False
+        if ntc is None:
+            self.referencia = self.temperatura = None
+            self.extinguido = False
+        elif self.referencia is None or abs(ntc - self.referencia) >= 1:
+            self.referencia = self.temperatura = ntc
+            self.extinguido = False
+        elif self.extinguido:
+            self.temperatura = max(25, self.temperatura - 10 * dt)
+        elif bomba_anterior and cm is not None and cm <= 80 and self.temperatura >= 55:
+            self.temperatura -= 10 * dt
+            if self.temperatura < 55:
+                self.extinguido = True
+                self.soltar_manual = not orden["automatico"] and orden["bomba"]
+        return self.temperatura
+
 class EscenaWokwi:
     """La distancia del widget fija la escena. Las salidas aplicadas mueven el carro virtual."""
     FACTORES = {"avanzar": -1, "retroceder": 1, "avanzar izquierda": -0.75,

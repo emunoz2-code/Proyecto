@@ -278,6 +278,7 @@ async def main(page: ft.Page):
             if dato:
                 temp = dato["temperatura"]
                 lectura.value = ("Sin temperatura" if temp is None else f"{temp:.1f} °C") + (
+                    " · Foco extinguido" if dato.get("extinguido") else
                     " · Foco detectado" if dato["detectado"] else " · Sin foco confirmado") + (
                     " · Bomba encendida" if dato["bomba"] else " · Bomba apagada") + (
                     " · Automático" if dato["automatico"] else " · Manual")
@@ -428,6 +429,8 @@ async def main(page: ft.Page):
         if remoto.value:
             if vigente():
                 _,auto.distancia,auto.estado,potencia_real,dato = red.lectura
+                if dato.get("soltar_manual"):
+                    red.bomba = False
                 if ultima_bomba_confirmada != dato["bomba"]:
                     auto.registrar("ESP32 · bomba " + ("encendida" if dato["bomba"] else "apagada"))
                     ultima_bomba_confirmada = dato["bomba"]

@@ -5,7 +5,7 @@ from ubinascii import hexlify
 from mqtt_simple import MQTTClient
 from motores import Motores
 from sensor import SensorDistancia
-from control import EscenaWokwi, salidas, valida, temperatura_ntc
+from control import EscenaWokwi, FocoWokwi, salidas, valida, temperatura_ntc
 
 BROKER = "broker.emqx.io"
 BASE = "emunoz2/atlas/479614304886635521"
@@ -13,6 +13,7 @@ SIMULAR_DESPLAZAMIENTO = True  # Solo Wokwi; en una placa física usa False.
 
 def iniciar():
     escena = EscenaWokwi()
+    foco = FocoWokwi()
     motores = Motores()
     rele = Pin(4, Pin.OUT, value=0)
     sensor = SensorDistancia(trig=23, echo=34)
@@ -46,6 +47,7 @@ def iniciar():
             cliente.connect(timeout=2)
             cliente.subscribe((BASE+"/orden").encode())
             estado, potencia = "detener", 0
+            bomba = False
             anterior = time.ticks_ms()
             ultimo = None
             while True:
@@ -57,16 +59,21 @@ def iniciar():
                 cm = (escena.actualizar(sensor_cm, estado, potencia, dt, orden["margen"])
                       if SIMULAR_DESPLAZAMIENTO else sensor_cm)
                 temp = temperatura_ntc(ntc.read())
+                if SIMULAR_DESPLAZAMIENTO:
+                    temp = foco.actualizar(temp, cm, bomba, orden, dt)
                 vivo = recibido is not None and time.ticks_diff(time.ticks_ms(), recibido) <= 900
                 paro = not alto.value()
                 estado,potencia,bomba,detectado = salidas(orden,cm,temp,vivo and not paro)
+                if SIMULAR_DESPLAZAMIENTO and foco.soltar_manual:
+                    bomba = False
                 motores.aplicar(estado,potencia)
                 rele.value(int(bomba))
                 if ultimo is None or time.ticks_diff(time.ticks_ms(), ultimo) >= 300:
                     cliente.publish((BASE+"/estado").encode(), ujson.dumps(dict(sesion=sesion,
                         estado=estado,potencia=potencia,distancia=cm,temperatura=temp,
                         sensor_cm=sensor_cm, modelo_wokwi=SIMULAR_DESPLAZAMIENTO,
-                        automatico=orden["automatico"],bomba=bomba,detectado=detectado,paro=paro)).encode())
+                        automatico=orden["automatico"],bomba=bomba,detectado=detectado,paro=paro,
+                        extinguido=foco.extinguido, soltar_manual=foco.soltar_manual)).encode())
                     ultimo = time.ticks_ms()
                 time.sleep_ms(45)
         except OSError as error:
