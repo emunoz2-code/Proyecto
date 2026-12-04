@@ -138,6 +138,12 @@ El montaje integrado sustituye los controles de marcha por órdenes MQTT y conse
 
 ## Montaje y conexiones
 
+[![Montaje de ATLAS en Wokwi con la ESP32, el ultrasónico, el termistor, el pulsador, seis indicadores de tracción y el relé de la bomba.](docs/imagenes/montaje-wokwi.png)](docs/imagenes/montaje-wokwi.png)
+
+A la izquierda de la ESP32 está el pulsador **DETENER**. Encima de la placa se encuentran el sensor de distancia **HC-SR04** y el termistor **NTC**. En el centro, los LED verdes **ENA** y **ENB** indican la potencia de cada lado del vehículo. Los cuatro LED azules **IN1–IN4** permiten identificar el sentido de giro. A la derecha, el relé conmuta el LED **BOMBA**, que representa la carga en el simulador. [Abrir el montaje interactivo en Wokwi](https://wokwi.com/projects/482229795251399681)
+
+**Esquema de conexiones por pin**
+
 ![Esquema de ATLAS con sensores, pulsador, señales de tracción, relé y carga indicadora.](docs/imagenes/conexiones.png)
 
 | Cantidad | Componente en Wokwi | Función |
