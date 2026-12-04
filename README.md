@@ -19,7 +19,18 @@ ATLAS permite conducir un vehículo de rescate simulado y comprobar desde el com
 | [firmware/](firmware/) | Control de la ESP32 en MicroPython, lectura de sensores y comunicación. | Parcial 2 e integración |
 | [docs/](docs/) | Manual de usuario ilustrado, esquema de conexiones y capturas. | Entrega final |
 
-**Ir a:** [Instalación](#instalación) · [Demostración](#demostración-guiada) · [Pantallas](#operación) · [Arquitectura](#arquitectura) · [Montaje](#montaje-y-conexiones) · [Mensajes MQTT](#comunicación-mqtt) · [Verificación](#verificación) · [Solución de problemas](#solución-de-problemas)
+**Ir a:** [Alcance](#alcance-y-estado-de-la-entrega) · [Instalación](#instalación) · [Demostración](#demostración-guiada) · [Pantallas](#operación) · [Arquitectura](#arquitectura) · [Montaje](#montaje-y-conexiones) · [Mensajes MQTT](#comunicación-mqtt) · [Verificación](#verificación) · [Solución de problemas](#solución-de-problemas) · [Mantenimiento](#mantenimiento-de-la-entrega)
+
+## Alcance y estado de la entrega
+
+ATLAS es un prototipo académico para estudiar una pregunta de control: **¿qué hizo la unidad después de recibir la orden del operador?** La respuesta se observa en los indicadores del montaje, en la telemetría y en la bitácora de la estación.
+
+| Entorno | Qué se puede comprobar | Estado de la evidencia |
+|---|---|---|
+| Laboratorio local | Conducción, proximidad, rescate y consulta de eventos desde una sola aplicación. | Implementado. Las capturas muestran la interfaz en funcionamiento. |
+| Integración MQTT | Intercambio de órdenes y estados, parada por pérdida de órdenes y control de la bomba. | Comprobado en un banco local con entradas y salidas emuladas. |
+| Montaje público de Wokwi | Correspondencia entre la maniobra en pantalla, los indicadores de tracción y el relé. | Montaje disponible. La [prueba de aceptación](#prueba-de-aceptación-en-el-montaje-en-línea) permite repetir la secuencia completa. |
+| Vehículo físico | Desplazamiento real, distancia de frenado y caudal de la bomba. | Pendiente de montaje, calibración y ensayos físicos. |
 
 ## Interfaz gráfica · Parcial 3 e integración
 
@@ -182,6 +193,16 @@ En una placa física, la salida ECHO de un HC-SR04 alimentado a 5 V requiere ada
 
 MQTT distribuye mensajes por canales llamados *tópicos*. El servidor de demostración es `broker.emqx.io`, puerto TCP `1883`. Ambos extremos comparten la base `emunoz2/atlas/479614304886635521`. Este texto es el identificador del canal configurado en el software. El enlace al montaje final de Wokwi tiene otro número.
 
+### Configuración del enlace
+
+| Parámetro | Dónde se configura | Cuándo cambiarlo |
+|---|---|---|
+| Servidor y prefijo MQTT | Constantes `BROKER` y `BASE` en [la interfaz](interfaz/enlace.py) y [la ESP32](firmware/remoto.py). | Para usar otro servidor o aislar dos montajes. Ambos extremos deben compartir los valores. |
+| Origen de la distancia | `SIMULAR_DESPLAZAMIENTO` en [remoto.py](firmware/remoto.py). | Use `True` para la escena móvil de Wokwi y `False` para publicar directamente la lectura del ultrasónico. |
+| Acceso desde el teléfono | [movil.py](interfaz/movil.py) escucha en todas las interfaces de red del computador, puerto 8550. | Inicie este modo solo en la red local prevista para la práctica. Al cerrar el proceso termina el servicio web. |
+
+La versión publicada lee la configuración MQTT de los módulos Python. Crear un archivo `.env` por sí solo no cambia el servidor ni el prefijo.
+
 ### Interfaz → ESP32
 
 **Tópico:** `emunoz2/atlas/479614304886635521/orden`. La interfaz solicita una maniobra y repite el identificador de la sesión que anunció la placa. Ejemplo correspondiente a la prueba local del 3 de diciembre de 2026:
@@ -199,6 +220,15 @@ MQTT distribuye mensajes por canales llamados *tópicos*. El servidor de demostr
 ~~~
 
 El ultrasónico permaneció en **50,0 cm** y el panel mostró **46,9 cm** de distancia de escena. En la orden, `bomba: false` corresponde a la petición manual. En la respuesta, `bomba: true` indica que la lógica automática activó el relé al cumplirse los dos umbrales.
+
+| Campo del mensaje | Tipo y unidad | Interpretación |
+|---|---|---|
+| `orden`, `potencia`, `margen` (orden) | Dirección admitida, entero de 0 a 100 %, entero de 2 a 100 cm. | Maniobra solicitada y distancia mínima para aproximarse. |
+| `automatico`, `bomba`, `bloqueo` (orden) | Tres booleanos JSON. | Selección de modo, petición manual de bombeo e inhibición de las salidas. |
+| `sesion` (ambos sentidos) | Cadena emitida por la placa. | Asocia cada orden a la conexión vigente de la ESP32. |
+| `estado`, `potencia` (estado) | Nombre de maniobra y entero en %. | Movimiento y potencia efectivos tras aplicar las reglas de control. |
+| `distancia`, `sensor_cm`, `temperatura` (estado) | Centímetros, centímetros y grados Celsius. Una lectura ausente se representa con `null`. | Distancia utilizada para decidir, eco del sensor y temperatura del NTC, respectivamente. |
+| `modelo_wokwi`, `automatico`, `bomba`, `detectado`, `paro` (estado) | Cinco booleanos JSON. | Modelo de distancia activo, modo de bombeo, salida del relé, condición térmica y pulsador local. |
 
 La placa genera una sesión al conectarse. La interfaz toma ese valor del estado y lo devuelve en sus órdenes. La placa comprueba nombre de maniobra, tipos, rangos y sesión antes de actuar. El control renueva órdenes aproximadamente cada 0,1 s y la placa informa aproximadamente cada 0,3 s. Los mensajes se transmiten con QoS 0 y sin retención. La pérdida de una orden aislada puede compensarse con la siguiente actualización.
 
@@ -283,6 +313,34 @@ Esta secuencia permite al evaluador comprobar la red pública y el simulador des
 
 El resultado registrado corresponde al banco local. Quedan pendientes de validación la secuencia completa en una sesión con el servidor público y el comportamiento sobre hardware físico.
 
+### Prueba reproducible de las reglas de control
+
+Desde la raíz del repositorio, ejecute este bloque en PowerShell con Python 3.14. Importa la misma función que usa la placa y comprueba tres decisiones con entradas conocidas. Puede ejecutarse con Wokwi cerrado.
+
+~~~powershell
+@'
+from firmware.control import salidas, valida
+
+orden = dict(orden="avanzar", potencia=40, margen=8,
+             automatico=True, bomba=False, bloqueo=False)
+assert valida(orden)
+assert salidas(orden, 50, 25, True) == ("avanzar", 40, False, False)
+assert salidas(orden, 6, 65, True) == ("detener", 0, True, True)
+assert salidas(orden, 6, 65, False) == ("detener", 0, False, True)
+print("Tres casos de control correctos")
+'@ | py -3.14 -
+~~~
+
+El segundo caso ilustra por qué tracción y rescate tienen salidas independientes: a 6 cm se detiene el avance, pero la detección a 65 °C mantiene la bomba automática activa. El tercer caso conserva la detección e inhibe también el relé. Esta prueba cubre la decisión en código. La entrega y recepción de mensajes se comprueban con la prueba de integración descrita arriba.
+
+### Datos, privacidad y recuperación
+
+La tabla SQLite `eventos` guarda dos campos de texto, `fecha` y `mensaje`. La interfaz utiliza el identificador de fila para seleccionar y eliminar registros concretos. En la vista móvil los datos se guardan en el computador que ejecuta la aplicación. Para conservar evidencia de una práctica, exporte la selección antes de vaciar el historial. [Registro](interfaz/vehiculo.py) · [Consulta y exportación](interfaz/eventos.py)
+
+La sesión MQTT permite descartar órdenes de conexiones anteriores. Cualquier usuario con acceso al servidor público y a esos tópicos puede observar los mensajes. Reserve ese servidor para la simulación. Para operar hardware compartido se requieren credenciales por unidad, permisos por tópico y transporte cifrado.
+
+Si falla la conexión del firmware, el ciclo desactiva motores y relé antes del siguiente intento. La interfaz descarta estados retenidos y mensajes con campos inválidos. Tras una interrupción, compruebe que el indicador vuelva a **ESP32 en línea** y que las salidas estén en reposo antes de solicitar otra maniobra. [Ciclo del firmware](firmware/remoto.py) · [Validación en la estación](interfaz/enlace.py)
+
 ## Solución de problemas
 
 | Síntoma | Qué revisar |
@@ -306,3 +364,12 @@ El resultado registrado corresponde al banco local. Quedan pendientes de validac
 | Mejora del puesto de operación, la telemetría y el historial | [688bd5c · Mejorar el panel de control, las gráficas y el historial](https://github.com/emunoz2-code/Proyecto/commit/688bd5c) |
 
 **Material de consulta** · [Montaje inicial del parcial 2](https://wokwi.com/projects/479614304886635521) · [montaje de la entrega integrada](https://wokwi.com/projects/482229795251399681) · [repositorio de referencia para la organización de la documentación](https://github.com/Soros6999/monitor-celo-leche-esp32).
+
+
+## Mantenimiento de la entrega
+
+- **Revisión utilizada.** Para identificar una entrega al reproducir una prueba, ejecute `git rev-parse --short HEAD` desde la raíz y anote el resultado. El historial de commits permite localizar esa revisión. El repositorio carece de etiquetas de versión y de un flujo de integración continua en esta entrega.
+- **Reporte de fallos.** Indique la revisión, el modo utilizado (local o Wokwi), la maniobra, los valores de distancia y temperatura y el resultado esperado y observado. Adjunte el mensaje de la consola si se interrumpió la comunicación. [Incidencias del proyecto](https://github.com/emunoz2-code/Proyecto/issues)
+- **Propuestas de cambio.** Puede presentar una rama con el ajuste y documentar el resultado de la prueba afectada. Si cambia el formato MQTT, compruebe ambos extremos y actualice los ejemplos de esta página en la misma propuesta. [Pull requests](https://github.com/emunoz2-code/Proyecto/pulls)
+- **Próximas verificaciones.** Quedan por registrar la ejecución completa sobre el servidor público y las mediciones físicas de distancia, frenado y bombeo. Para comparar resultados, conserve la revisión, las condiciones iniciales y los eventos de cada ensayo.
+- **Licencia.** Al cierre de esta entrega el repositorio no incluye un archivo de licencia. Los responsables académicos figuran al inicio de esta página.
