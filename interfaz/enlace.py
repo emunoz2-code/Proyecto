@@ -17,6 +17,27 @@ class Enlace:
         self.automatico, self.bomba, self.bloqueo = True, False, True
         self.cliente = None
         self.lectura = None
+        self.ultima_senal = monotonic()
+        self.recuperacion = None
+        self.perdida_notificada = False
+
+    def aviso_senal(self, lectura, ahora, permitir_aviso=True):
+        """Devuelve el estado de pérdida y si corresponde avisar en este ciclo."""
+        if lectura is not None:
+            self.ultima_senal = lectura[0]
+        edad = ahora - self.ultima_senal
+        if lectura is not None and edad < 1.5:
+            if self.recuperacion is None:
+                self.recuperacion = ahora
+            if ahora - self.recuperacion >= 5:
+                self.perdida_notificada = False
+        else:
+            self.recuperacion = None
+        perdida = edad >= 5
+        nuevo = perdida and permitir_aviso and not self.perdida_notificada
+        if nuevo:
+            self.perdida_notificada = True
+        return perdida, nuevo
 
     def estado_conexion(self):
         if not self.cliente or not self.cliente.is_connected():
@@ -33,6 +54,9 @@ class Enlace:
 
     def abrir(self):
         self.cerrar()
+        self.ultima_senal = monotonic()
+        self.recuperacion = None
+        self.perdida_notificada = False
         c = self.cliente = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
         c.reconnect_delay_set(min_delay=1, max_delay=8)
         def conectado(client, _, flags, reason, props):

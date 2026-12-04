@@ -66,6 +66,7 @@ async def main(page: ft.Page):
     traccion = Tendencia("Respuesta del mando","%",100,25,[("Entregada",AZUL),("Solicitada","#B698FA")])
     eventos = Eventos(page,auto)
     instrucciones = {"Distancia de parada alcanzada":"Suelta el mando y retrocede para ganar espacio.",
+        "Sin señal reciente de la ESP32":"Deja el joystick centrado. Comprueba que Wokwi esté en marcha y espera a que vuelvan las lecturas.",
         "Sensor sin lectura":"Activa el sensor en Conducción para recuperar la lectura.",
         "Mando bloqueado":"Usa Rearmar mando cuando puedas continuar.",
         "Fuego detectado en simulación":"Abre Rescate para revisar la bomba y la curva de temperatura."}
@@ -104,18 +105,23 @@ async def main(page: ft.Page):
         if remoto.value and paquete_actual and paquete_actual[4].get("modelo_wokwi"):
             fuente.value = "WOKWI  /  MOVIMIENTO SIMULADO"
         reloj.value = datetime.now().strftime("%H:%M:%S")
+        ahora = monotonic()
+        sin_datos = remoto.value and (paquete_actual is None or ahora - paquete_actual[0] >= 1.5)
+        perdida, avisar_perdida = red.aviso_senal(paquete_actual, ahora, not emergencia) if remoto.value else (False, False)
+        alerta_senal = "Sin señal reciente de la ESP32"
         motivo = ("Mando bloqueado" if emergencia else
-                  "Sin señal reciente de la ESP32" if remoto.value and not vigente() else
-                  "Paro físico activo" if remoto.value and vigente() and red.lectura[4]["paro"] else
+                  alerta_senal if perdida else
+                  "" if sin_datos else
+                  "Paro físico activo" if remoto.value and paquete_actual[4]["paro"] else
                   "Sensor sin lectura" if auto.distancia is None else
                   "Distancia de parada alcanzada" if auto.distancia <= auto.margen else
-                  "Foco térmico en Wokwi" if remoto.value and vigente() and red.lectura[4]["detectado"] else
+                  "Foco térmico en Wokwi" if remoto.value and paquete_actual[4]["detectado"] else
                   "Fuego detectado en simulación" if fuego.detectado and not remoto.value else "")
-        alarma.value = "▲   " + motivo if motivo else "●   Operación normal"
-        alarma.color = AMARILLO if motivo else VERDE
-        banda.bgcolor = "#492C33" if motivo else "#14382F"
+        alarma.value = "▲   " + motivo if motivo else "Esperando lecturas de la ESP32" if sin_datos else "●   Operación normal"
+        alarma.color = AMARILLO if motivo or sin_datos else VERDE
+        banda.bgcolor = "#492C33" if motivo or sin_datos else "#14382F"
         silencio.content = "Silenciar avisos" if sonido.value else "Activar sonido"
-        if motivo and motivo != ultima_alerta:
+        if (avisar_perdida if motivo == alerta_senal else motivo and motivo != ultima_alerta):
             if popups.value: advertir(motivo)
             auto.registrar("Alerta · " + motivo)
             if sonido.value:
@@ -123,7 +129,8 @@ async def main(page: ft.Page):
                     import winsound
                     winsound.MessageBeep()
                 except (ImportError, RuntimeError): pass
-        ultima_alerta = motivo
+        if motivo or not sin_datos:
+            ultima_alerta = motivo
         aviso.value = f"Parada configurada a {auto.margen} cm"
         margen_libre = None if auto.distancia is None else auto.distancia-auto.margen
         diagnostico.value = ("Sin lectura de proximidad" if margen_libre is None else
