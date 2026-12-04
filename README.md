@@ -1,6 +1,9 @@
 # ATLAS · Control de tracción y bombeo de un vehículo con ESP32
 
-**Proyecto final de Programación II** · Esteban Muñoz Román y Juan Carlos Gil Cadavid
+**Universidad Tecnológica de Pereira** · Proyecto final de Programación II
+
+**Docente:** Juan Pablo Tabares Cardona<br>
+**Integrantes:** Esteban Muñoz Román y Juan Carlos Gil Cadavid
 
 ATLAS permite conducir un vehículo de rescate simulado y comprobar desde el computador qué maniobra ejecutó la ESP32.
 
