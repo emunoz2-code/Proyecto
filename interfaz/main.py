@@ -100,6 +100,9 @@ async def main(page: ft.Page):
         porcentaje.value = f"Potencia aplicada: {aplicada} %"
         fuente.value = "WOKWI  /  MQTT" if remoto.value else "SIMULACIÓN LOCAL"
         conexion.value = red.estado_conexion() if remoto.value else "Laboratorio de maniobras"
+        paquete_actual = red.lectura
+        if remoto.value and paquete_actual and paquete_actual[4].get("modelo_wokwi"):
+            fuente.value = "WOKWI  /  MOVIMIENTO SIMULADO"
         reloj.value = datetime.now().strftime("%H:%M:%S")
         motivo = ("Mando bloqueado" if emergencia else
                   "Sin señal reciente de la ESP32" if remoto.value and not vigente() else
@@ -126,6 +129,15 @@ async def main(page: ft.Page):
         diagnostico.value = ("Sin lectura de proximidad" if margen_libre is None else
             f"Margen antes de la parada: {margen_libre:.1f} cm" if margen_libre>=0 else
             f"Dentro de la zona de parada por {-margen_libre:.1f} cm")
+        paquete = red.lectura if remoto.value else None
+        if paquete and monotonic()-paquete[0]<1.5:
+            detalle = paquete[4]
+            if detalle.get("modelo_wokwi"):
+                cruda = detalle.get("sensor_cm")
+                diagnostico.value += " · Escena Wokwi · HC-SR04: " + (
+                    f"{cruda:.1f} cm" if isinstance(cruda,(float,int)) else "sin lectura")
+            else:
+                diagnostico.value += " · Lectura directa del HC-SR04"
         guia.value = ("Sensor sin lectura" if margen_libre is None else "Zona de parada" if margen_libre<=0 else
                       "Cerca del límite" if margen_libre<20 else "Espacio disponible")
         guia.color = AMARILLO if margen_libre is None or margen_libre<20 else VERDE
