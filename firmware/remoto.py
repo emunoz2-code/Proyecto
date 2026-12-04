@@ -1,8 +1,8 @@
 """Modo ATLAS. Los LED y el relé muestran las salidas en Wokwi."""
 import network, time, ujson, os
-from machine import Pin, ADC, unique_id
+from machine import Pin, ADC
 from ubinascii import hexlify
-from mqtt_simple import MQTTClient
+from mqtt_simple import MQTTClient, MQTTException
 from motores import Motores
 from sensor import SensorDistancia
 from control import EscenaWokwi, FocoWokwi, salidas, valida, temperatura_ntc
@@ -42,10 +42,11 @@ def iniciar():
                     if valida(d) and d.get("sesion") == sesion:
                         orden, recibido = d, time.ticks_ms()
                 except (ValueError, TypeError): pass
-            cliente = MQTTClient(hexlify(unique_id()), BROKER, keepalive=15)
+            cliente = MQTTClient(b"atlas-" + sesion.encode(), BROKER, keepalive=15)
             cliente.set_callback(mensaje)
-            cliente.connect(timeout=2)
+            cliente.connect(timeout=8)
             cliente.subscribe((BASE+"/orden").encode())
+            print("MQTT conectado; enviando estado")
             estado, potencia = "detener", 0
             bomba = False
             anterior = time.ticks_ms()
@@ -76,7 +77,7 @@ def iniciar():
                         extinguido=foco.extinguido, soltar_manual=foco.soltar_manual)).encode())
                     ultimo = time.ticks_ms()
                 time.sleep_ms(45)
-        except OSError as error:
+        except (OSError, MQTTException) as error:
             print("Reintentando enlace:",error)
         finally:
             motores.detener()

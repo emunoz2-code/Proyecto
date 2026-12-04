@@ -99,7 +99,7 @@ async def main(page: ft.Page):
         anillo.value = aplicada / 100
         porcentaje.value = f"Potencia aplicada: {aplicada} %"
         fuente.value = "WOKWI  /  MQTT" if remoto.value else "SIMULACIÓN LOCAL"
-        conexion.value = ("ESP32 en línea" if vigente() else "Esperando telemetría") if remoto.value else "Laboratorio de maniobras"
+        conexion.value = red.estado_conexion() if remoto.value else "Laboratorio de maniobras"
         reloj.value = datetime.now().strftime("%H:%M:%S")
         motivo = ("Mando bloqueado" if emergencia else
                   "Sin señal reciente de la ESP32" if remoto.value and not vigente() else

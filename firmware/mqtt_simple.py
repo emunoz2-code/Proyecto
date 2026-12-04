@@ -39,6 +39,7 @@ class MQTTClient:
         self.ssl_params = ssl_params
         self.pid = 0
         self.cb = None
+        self.pending = bytearray()
         self.user = user
         self.pswd = password
         self.keepalive = keepalive
@@ -73,6 +74,7 @@ class MQTTClient:
         self.lw_retain = retain
 
     def connect(self, clean_session=True, timeout=None):
+        self.pending = bytearray()
         if self.sock:
             self.sock.close()
         self.sock = socket.socket()
@@ -139,6 +141,9 @@ class MQTTClient:
         assert sz < 2097152
         i = _encode_len(pkt, sz)
         # print(hex(len(pkt)), hexlify(pkt, ":"))
+        if qos == 0:
+            self.sock.write(bytes(pkt[:i + 1]) + struct.pack("!H", len(topic)) + topic + msg)
+            return
         self.sock.write(pkt, i + 1)
         self._send_str(topic)
         if qos > 0:
@@ -194,7 +199,6 @@ class MQTTClient:
     # messages processed internally.
     def wait_msg(self):
         res = self.sock.read(1)
-        self.sock.settimeout(0.5)  # El control debe recuperarse de un paquete incompleto.
         if res is None:
             return None
         if res == b"":
@@ -229,5 +233,46 @@ class MQTTClient:
     # If not, returns immediately with None. Otherwise, does
     # the same processing as wait_msg.
     def check_msg(self):
+        # Un fragmento TCP puede llegar varios ciclos antes que el resto de la orden.
         self.sock.setblocking(False)
-        return self.wait_msg()
+        try:
+            chunk = self.sock.read(1024)
+        except OSError as error:
+            if error.args[0] not in (11, 35, 10035):
+                raise
+            chunk = None
+        finally:
+            self.sock.settimeout(0.5)
+        if chunk == b"":
+            raise OSError("MQTT cerrado")
+        if chunk:
+            self.pending.extend(chunk)
+        while len(self.pending) >= 2:
+            data = self.pending
+            size = 0
+            for i in range(1, 5):
+                if i >= len(data):
+                    return
+                size += (data[i] & 127) << (7 * (i - 1))
+                if not data[i] & 128:
+                    break
+            else:
+                raise OSError("Longitud MQTT inválida")
+            end = i + 1 + size
+            if size > 8192:
+                raise OSError("Paquete MQTT demasiado grande")
+            if len(data) < end:
+                return
+            op = data[0]
+            body = bytes(data[i + 1:end])
+            self.pending = data[end:]
+            if op >> 4 == 3:
+                if len(body) < 2:
+                    raise OSError("Publicación incompleta")
+                split = 2 + (body[0] << 8) + body[1]
+                qos = (op >> 1) & 3
+                if qos > 1 or split + 2 * qos > len(body):
+                    raise OSError("Publicación inválida")
+                self.cb(body[2:split], body[split + 2 * qos:])
+                if qos == 1:
+                    self.sock.write(bytes((64, 2)) + body[split:split + 2])

@@ -236,7 +236,7 @@ Si pasan más de **900 ms** sin una orden válida, el firmware lleva motores y r
 
 ### Reproducir el montaje en Wokwi
 
-La ruta recomendada es iniciar el proyecto guardado en Wokwi. Para reconstruirlo, cree un proyecto ESP32 con MicroPython y copie los seis archivos Python del montaje y su `diagram.json` al mismo nivel dentro del editor. La placa arranca con `main.py` y se conecta a `Wokwi-GUEST` con contraseña vacía. En la carpeta publicada en GitHub falta el diagrama en `firmware/` y el cliente MQTT figura como `mqtt__simple`. El proyecto final de Wokwi contiene el diagrama y el módulo con su nombre importable, `mqtt_simple.py`.
+La ruta recomendada es iniciar el proyecto guardado en Wokwi. Para reconstruirlo, cree un proyecto ESP32 con MicroPython y copie los seis archivos Python del montaje y su `diagram.json` al mismo nivel dentro del editor. La placa arranca con `main.py` y se conecta a `Wokwi-GUEST` con contraseña vacía. Para actualizar un montaje existente, conserve su `diagram.json` y use los módulos de [firmware/](firmware/), incluido [mqtt_simple.py](firmware/mqtt_simple.py).
 
 ### Preparación de una ESP32 física
 
@@ -346,7 +346,7 @@ Si falla la conexión del firmware, el ciclo desactiva motores y relé antes del
 | Síntoma | Qué revisar |
 |---|---|
 | La aplicación no abre o falta un módulo. | Ejecute la instalación y el arranque con el mismo intérprete de la carpeta `.venv`. Compruebe que abrió la carpeta que contiene `interfaz/requirements.txt`. |
-| Aparece **Esperando telemetría**. | Compruebe que Wokwi está ejecutándose, que la fuente remota está activa y que la red permite MQTT por el puerto 1883. Si la consola indica reintentos, espere la reconexión. Compruebe que ambos extremos tengan la misma base MQTT. |
+| Aparece **MQTT conectado · esperando ESP32** o **sin datos recientes**. | Compruebe que Wokwi está ejecutándose, que la fuente remota está activa y que la red permite MQTT por el puerto 1883. Si la consola indica reintentos, espere la reconexión. Compruebe que ambos extremos tengan la misma base MQTT. |
 | Wokwi indica que falta `mqtt_simple`. | Use el montaje final guardado o compruebe que el archivo se llama exactamente `mqtt_simple.py` y está junto a `main.py`. |
 | Cambia el mando, pero la distancia parece fija. | Observe **Distancia frontal** en ATLAS. Compruebe que se aplica potencia y que la maniobra es de avance o retroceso. En el firmware final el deslizador del ultrasónico conserva la referencia inicial. |
 | El vehículo permanece detenido. | Suelte el joystick. Revise el paro rojo, el bloqueo del mando, la vigencia de la señal, la lectura del sensor, la potencia y el margen. Ante un obstáculo cercano, retroceda para ganar espacio. |

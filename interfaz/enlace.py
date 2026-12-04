@@ -18,9 +18,23 @@ class Enlace:
         self.cliente = None
         self.lectura = None
 
+    def estado_conexion(self):
+        if not self.cliente or not self.cliente.is_connected():
+            return "Conectando con MQTT"
+        lectura = self.lectura
+        if lectura is None:
+            return "MQTT conectado · esperando ESP32"
+        edad = monotonic() - lectura[0]
+        if edad < 1.5:
+            return "ESP32 en línea"
+        if edad < 5:
+            return "ESP32 en línea · lectura demorada"
+        return "MQTT conectado · sin datos recientes"
+
     def abrir(self):
         self.cerrar()
         c = self.cliente = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+        c.reconnect_delay_set(min_delay=1, max_delay=8)
         def conectado(client, _, flags, reason, props):
             if not reason.is_failure: client.subscribe(BASE + "/estado")
         def recibir(client, _, msg):
